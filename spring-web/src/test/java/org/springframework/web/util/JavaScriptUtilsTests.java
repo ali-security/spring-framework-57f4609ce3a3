@@ -64,4 +64,23 @@ public class JavaScriptUtilsTests {
 		assertEquals("\\u003C\\u003E", JavaScriptUtils.javaScriptEscape("<>"));
 	}
 
+	@Test
+	public void escapeBacktick() {
+		assertEquals("\\u0060", JavaScriptUtils.javaScriptEscape("`"));
+	}
+
+	@Test
+	public void escapeDollar() {
+		assertEquals("\\u0024", JavaScriptUtils.javaScriptEscape("$"));
+	}
+
+	@Test
+	public void escapeTemplateLiteralInjection() {
+		String payload = "`;alert(document.cookie);`${alert(1)}";
+		String result = JavaScriptUtils.javaScriptEscape(payload);
+		assertFalse("Backtick must not survive escaping", result.indexOf('`') >= 0);
+		assertFalse("Template placeholder must not survive escaping", result.contains("${"));
+		assertEquals("\\u0060;alert(document.cookie);\\u0060\\u0024{alert(1)}", result);
+	}
+
 }
