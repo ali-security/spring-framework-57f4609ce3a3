@@ -471,4 +471,62 @@ public class UriComponentsBuilderTests {
 	public void fromHttpUrlUnclosedBracketHost() {
 		UriComponentsBuilder.fromHttpUrl("http://[evil.example/path");
 	}
+
+	@Test
+	public void fromUriStringWithBackslashBeforeAtSign() {
+		UriComponents components = UriComponentsBuilder.fromUriString("https://evil.example\\@trusted.example/path").build();
+		assertThat(components.getScheme(), equalTo("https"));
+		assertThat(components.getUserInfo(), is(nullValue()));
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getPath(), equalTo("\\@trusted.example/path"));
+	}
+
+	@Test
+	public void fromHttpUrlWithBackslashBeforeAtSign() {
+		UriComponents components = UriComponentsBuilder.fromHttpUrl("https://evil.example\\@trusted.example/path").build();
+		assertThat(components.getScheme(), equalTo("https"));
+		assertThat(components.getUserInfo(), is(nullValue()));
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getPath(), equalTo("\\@trusted.example/path"));
+	}
+
+	@Test
+	public void fromUriStringWithBackslashAfterPort() {
+		UriComponents components = UriComponentsBuilder.fromUriString("http://evil.example:8080\\@trusted.example/path").build();
+		assertThat(components.getUserInfo(), is(nullValue()));
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getPort(), equalTo(8080));
+		assertThat(components.getPath(), equalTo("\\@trusted.example/path"));
+	}
+
+	@Test
+	public void fromHttpUrlWithBackslashAfterPort() {
+		UriComponents components = UriComponentsBuilder.fromHttpUrl("http://evil.example:8080\\@trusted.example/path").build();
+		assertThat(components.getUserInfo(), is(nullValue()));
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getPort(), equalTo(8080));
+		assertThat(components.getPath(), equalTo("\\@trusted.example/path"));
+	}
+
+	@Test
+	public void fromUriStringWithBackslashInHost() {
+		UriComponents components = UriComponentsBuilder.fromUriString("https://evil.example\\.trusted.example/path").build();
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getPath(), equalTo("\\.trusted.example/path"));
+	}
+
+	@Test
+	public void fromHttpUrlWithBackslashInHost() {
+		UriComponents components = UriComponentsBuilder.fromHttpUrl("https://evil.example\\.trusted.example/path").build();
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getPath(), equalTo("\\.trusted.example/path"));
+	}
+
+	@Test
+	public void fromUriStringWithBackslashInScheme() {
+		UriComponents components = UriComponentsBuilder.fromUriString("\\\\evil.example:8080/path").build();
+		assertThat(components.getScheme(), is(nullValue()));
+		assertThat(components.getHost(), is(nullValue()));
+		assertThat(components.getPath(), equalTo("\\\\evil.example:8080/path"));
+	}
 }
