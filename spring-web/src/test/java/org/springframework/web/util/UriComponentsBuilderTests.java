@@ -398,4 +398,77 @@ public class UriComponentsBuilderTests {
 		assertThat(components.getUserInfo(), equalTo("user:pwd"));
 		assertThat(components.getHost(), equalTo("example.com"));
 	}
+
+	@Test
+	public void fromUriStringWithUserInfoContainingAtSign() {
+		UriComponents components = UriComponentsBuilder.fromUriString("http://user@trusted.example@evil.example/path").build();
+		assertThat(components.getUserInfo(), equalTo("user@trusted.example"));
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getPath(), equalTo("/path"));
+
+		components = UriComponentsBuilder.fromUriString("https://trusted.example@evil.example:8443/path?q=1").build();
+		assertThat(components.getUserInfo(), equalTo("trusted.example"));
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getPort(), equalTo(8443));
+	}
+
+	@Test
+	public void fromHttpUrlWithUserInfoContainingAtSign() {
+		UriComponents components = UriComponentsBuilder.fromHttpUrl("http://user@trusted.example@evil.example/path").build();
+		assertThat(components.getUserInfo(), equalTo("user@trusted.example"));
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getPath(), equalTo("/path"));
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void fromUriStringHttpWithoutHost() {
+		UriComponentsBuilder.fromUriString("http:///evil.example/path");
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void fromUriStringHttpsWithoutHost() {
+		UriComponentsBuilder.fromUriString("https:///evil.example/path");
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void fromUriStringHttpWithPortButWithoutHost() {
+		UriComponentsBuilder.fromUriString("http://:8080/path");
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void fromHttpUrlWithoutHost() {
+		UriComponentsBuilder.fromHttpUrl("https:///evil.example/path");
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void fromHttpUrlWithPortButWithoutHost() {
+		UriComponentsBuilder.fromHttpUrl("http://:8080/path");
+	}
+
+	@Test
+	public void fromUriStringNonHttpSchemeWithoutHost() {
+		UriComponents components = UriComponentsBuilder.fromUriString("file:///tmp/file.txt").build();
+		assertThat(components.getScheme(), equalTo("file"));
+		assertThat(components.getPath(), equalTo("/tmp/file.txt"));
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void fromUriStringInvalidIPv6Host() {
+		UriComponentsBuilder.fromUriString("http://[1abc:2abc:3abc::5ABC:6abc:8080/resource");
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void fromUriStringUnclosedBracketHost() {
+		UriComponentsBuilder.fromUriString("http://[evil.example/path");
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void fromHttpUrlInvalidIPv6Host() {
+		UriComponentsBuilder.fromHttpUrl("http://[1abc:2abc:3abc::5ABC:6abc:8080/resource");
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void fromHttpUrlUnclosedBracketHost() {
+		UriComponentsBuilder.fromHttpUrl("http://[evil.example/path");
+	}
 }
