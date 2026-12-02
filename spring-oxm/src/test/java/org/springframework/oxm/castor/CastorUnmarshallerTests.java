@@ -20,6 +20,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.xml.transform.Source;
 import javax.xml.transform.sax.SAXSource;
 import javax.xml.transform.stream.StreamSource;
 
@@ -30,8 +31,11 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.oxm.AbstractUnmarshallerTests;
 import org.springframework.oxm.MarshallingException;
 import org.springframework.oxm.Unmarshaller;
+import org.springframework.oxm.UnmarshallingFailureException;
 import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
 import org.xml.sax.XMLReader;
+import org.xml.sax.helpers.DefaultHandler;
 
 import static org.hamcrest.CoreMatchers.*;
 import static org.junit.Assert.*;
@@ -260,6 +264,73 @@ public class CastorUnmarshallerTests extends AbstractUnmarshallerTests {
 		marshaller.unmarshal(new SAXSource(new InputSource("1")));
 		assertNotNull(result.get());
 		assertEquals(true, result.get().getFeature("http://xml.org/sax/features/external-general-entities"));
+	}
+
+	@Test
+	public void unmarshalStreamSourceExternalDtd() throws Exception {
+		// external.dtd declares <!ENTITY ext "Foo Bar">
+		ClassPathResource dtd = new ClassPathResource("org/springframework/oxm/external.dtd");
+		String content = "<!DOCTYPE root SYSTEM \"" + dtd.getURI() + "\"><root>&ext;</root>";
+
+		assertNoExternalContent(unmarshalText(new StreamSource(new StringReader(content))));
+	}
+
+	@Test
+	public void unmarshalStreamSourceExternalParameterEntity() throws Exception {
+		// external.dtd declares <!ENTITY ext "Foo Bar">
+		ClassPathResource dtd = new ClassPathResource("org/springframework/oxm/external.dtd");
+		String content = "<!DOCTYPE root [" +
+				"  <!ENTITY % pe SYSTEM \"" + dtd.getURI() + "\" >\n" +
+				"  %pe; ]><root>&ext;</root>";
+
+		assertNoExternalContent(unmarshalText(new StreamSource(new StringReader(content))));
+	}
+
+	@Test
+	public void unmarshalSaxSourceExternalDtd() throws Exception {
+		// external.dtd declares <!ENTITY ext "Foo Bar">
+		ClassPathResource dtd = new ClassPathResource("org/springframework/oxm/external.dtd");
+		String content = "<!DOCTYPE root SYSTEM \"" + dtd.getURI() + "\"><root>&ext;</root>";
+
+		assertNoExternalContent(unmarshalText(new SAXSource(new InputSource(new StringReader(content)))));
+	}
+
+	/**
+	 * Unmarshal the given source, parsing it with the {@code XMLReader} the marshaller
+	 * creates, and return the character content, or {@code null} if the parser
+	 * rejected the unresolved entity reference instead of skipping it.
+	 */
+	private String unmarshalText(Source source) throws Exception {
+		final StringBuilder builder = new StringBuilder();
+		CastorMarshaller marshaller = new CastorMarshaller() {
+			@Override
+			protected Object unmarshalSaxReader(XMLReader xmlReader, InputSource inputSource) throws IOException {
+				xmlReader.setContentHandler(new DefaultHandler() {
+					@Override
+					public void characters(char[] ch, int start, int length) {
+						builder.append(ch, start, length);
+					}
+				});
+				try {
+					xmlReader.parse(inputSource);
+				}
+				catch (SAXException ex) {
+					throw new UnmarshallingFailureException("SAX reader exception", ex);
+				}
+				return builder.toString();
+			}
+		};
+		try {
+			return (String) marshaller.unmarshal(source);
+		}
+		catch (UnmarshallingFailureException ex) {
+			return null;
+		}
+	}
+
+	private static void assertNoExternalContent(String content) {
+		assertTrue("External content was resolved: [" + content + "]",
+				content == null || !content.contains("Foo Bar"));
 	}
 
 }

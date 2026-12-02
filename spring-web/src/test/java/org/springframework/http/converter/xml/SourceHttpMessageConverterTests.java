@@ -27,6 +27,7 @@ import java.io.StringReader;
 import java.nio.charset.Charset;
 
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.Source;
@@ -43,6 +44,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.MockHttpInputMessage;
 import org.springframework.http.MockHttpOutputMessage;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.util.FileCopyUtils;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -62,14 +64,27 @@ public class SourceHttpMessageConverterTests {
 
 	private String bodyExternal;
 
+	private String bodyExternalDtd;
+
+	private String bodyExternalParameterEntity;
+
 	@Before
 	public void setUp() throws IOException {
 		converter = new SourceHttpMessageConverter<Source>();
 		Resource external = new ClassPathResource("external.txt", getClass());
 
-		bodyExternal = "<!DOCTYPE root [" +
+		bodyExternal = "<!DOCTYPE root SYSTEM \"http://192.168.28.42/1.jsp\" [" +
 				"  <!ELEMENT root ANY >\n" +
 				"  <!ENTITY ext SYSTEM \"" + external.getURI() + "\" >]><root>&ext;</root>";
+
+		// external.dtd declares <!ENTITY ext "Foo Bar">
+		Resource dtd = new ClassPathResource("external.dtd", getClass());
+
+		bodyExternalDtd = "<!DOCTYPE root SYSTEM \"" + dtd.getURI() + "\"><root>&ext;</root>";
+
+		bodyExternalParameterEntity = "<!DOCTYPE root [" +
+				"  <!ENTITY % pe SYSTEM \"" + dtd.getURI() + "\" >\n" +
+				"  %pe; ]><root>&ext;</root>";
 	}
 
 	@Test
@@ -160,6 +175,121 @@ public class SourceHttpMessageConverterTests {
 		s = streamReader.getElementText();
 		assertNotEquals("Foo Bar", s);
 		streamReader.close();
+	}
+
+	@Test
+	public void readDOMSourceExternalDtd() throws Exception {
+		assertNoExternalContent(readDOMSourceText(bodyExternalDtd));
+	}
+
+	@Test
+	public void readDOMSourceExternalParameterEntity() throws Exception {
+		assertNoExternalContent(readDOMSourceText(bodyExternalParameterEntity));
+	}
+
+	@Test
+	public void readSAXSourceExternalDtd() throws Exception {
+		assertNoExternalContent(readSAXSourceText(bodyExternalDtd));
+	}
+
+	@Test
+	public void readSAXSourceExternalParameterEntity() throws Exception {
+		assertNoExternalContent(readSAXSourceText(bodyExternalParameterEntity));
+	}
+
+	@Test
+	public void readStAXSourceExternalDtd() throws Exception {
+		assertNoExternalContent(readStAXSourceText(bodyExternalDtd));
+	}
+
+	@Test
+	public void readStAXSourceExternalParameterEntity() throws Exception {
+		assertNoExternalContent(readStAXSourceText(bodyExternalParameterEntity));
+	}
+
+	/**
+	 * Read the given body as a {@link DOMSource} and return the text content of its
+	 * root element, or {@code null} if the parser rejected the unresolved entity
+	 * reference instead of skipping it.
+	 */
+	private String readDOMSourceText(String body) throws Exception {
+		MockHttpInputMessage inputMessage = new MockHttpInputMessage(body.getBytes("UTF-8"));
+		inputMessage.getHeaders().setContentType(new MediaType("application", "xml"));
+		try {
+			DOMSource result = (DOMSource) converter.read(DOMSource.class, inputMessage);
+			Document document = (Document) result.getNode();
+			return document.getDocumentElement().getTextContent();
+		}
+		catch (HttpMessageNotReadableException ex) {
+			return null;
+		}
+	}
+
+	/**
+	 * Read the given body as a {@link SAXSource}, parse it with the returned reader and
+	 * return the character content, or {@code null} if the parser rejected the
+	 * unresolved entity reference instead of skipping it.
+	 */
+	private String readSAXSourceText(String body) throws Exception {
+		MockHttpInputMessage inputMessage = new MockHttpInputMessage(body.getBytes("UTF-8"));
+		inputMessage.getHeaders().setContentType(new MediaType("application", "xml"));
+		SAXSource result = (SAXSource) converter.read(SAXSource.class, inputMessage);
+		final StringBuilder builder = new StringBuilder();
+		XMLReader reader = result.getXMLReader();
+		reader.setContentHandler(new DefaultHandler() {
+			@Override
+			public void characters(char[] ch, int start, int length) throws SAXException {
+				builder.append(ch, start, length);
+			}
+		});
+		try {
+			reader.parse(result.getInputSource());
+		}
+		catch (SAXException ex) {
+			return null;
+		}
+		return builder.toString();
+	}
+
+	/**
+	 * Read the given body as a {@link StAXSource}, pull all events from the returned
+	 * reader and return the character and entity reference content, or {@code null}
+	 * if the parser rejected the unresolved entity reference instead of skipping it.
+	 */
+	private String readStAXSourceText(String body) throws Exception {
+		MockHttpInputMessage inputMessage = new MockHttpInputMessage(body.getBytes("UTF-8"));
+		inputMessage.getHeaders().setContentType(new MediaType("application", "xml"));
+		StringBuilder builder = new StringBuilder();
+		try {
+			StAXSource result = (StAXSource) converter.read(StAXSource.class, inputMessage);
+			XMLStreamReader streamReader = result.getXMLStreamReader();
+			try {
+				while (streamReader.hasNext()) {
+					int event = streamReader.next();
+					if (event == XMLStreamConstants.CHARACTERS || event == XMLStreamConstants.ENTITY_REFERENCE) {
+						String text = streamReader.getText();
+						if (text != null) {
+							builder.append(text);
+						}
+					}
+				}
+			}
+			finally {
+				streamReader.close();
+			}
+		}
+		catch (HttpMessageNotReadableException ex) {
+			return null;
+		}
+		catch (XMLStreamException ex) {
+			return null;
+		}
+		return builder.toString();
+	}
+
+	private static void assertNoExternalContent(String content) {
+		assertTrue("External content was resolved: [" + content + "]",
+				content == null || !content.contains("Foo Bar"));
 	}
 
 

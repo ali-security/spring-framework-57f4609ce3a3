@@ -17,6 +17,7 @@
 package org.springframework.oxm.jaxb;
 
 import java.io.ByteArrayOutputStream;
+import java.io.StringReader;
 import java.io.StringWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -30,6 +31,7 @@ import javax.xml.bind.annotation.XmlRootElement;
 import javax.xml.bind.annotation.XmlType;
 import javax.xml.namespace.QName;
 import javax.xml.transform.Result;
+import javax.xml.transform.Source;
 import javax.xml.transform.sax.SAXResult;
 import javax.xml.transform.sax.SAXSource;
 import javax.xml.transform.stream.StreamResult;
@@ -54,6 +56,9 @@ import org.xml.sax.Attributes;
 import org.xml.sax.ContentHandler;
 import org.xml.sax.InputSource;
 import org.xml.sax.Locator;
+import org.xml.sax.SAXException;
+import org.xml.sax.XMLReader;
+import org.xml.sax.helpers.DefaultHandler;
 
 import static org.custommonkey.xmlunit.XMLAssert.assertXMLEqual;
 import static org.junit.Assert.*;
@@ -351,6 +356,83 @@ public class Jaxb2MarshallerTests extends AbstractMarshallerTests {
 
 		result = sourceCaptor.getValue();
 		assertEquals(true, result.getXMLReader().getFeature("http://xml.org/sax/features/external-general-entities"));
+	}
+
+	@Test
+	public void unmarshalStreamSourceExternalDtd() throws Exception {
+		// external.dtd declares <!ENTITY ext "Foo Bar">
+		Resource dtd = new ClassPathResource("org/springframework/oxm/external.dtd");
+		String content = "<!DOCTYPE root SYSTEM \"" + dtd.getURI() + "\"><root>&ext;</root>";
+
+		SAXSource result = captureUnmarshalSource(new StreamSource(new StringReader(content)));
+		assertNoExternalContent(parseText(result.getXMLReader(), result.getInputSource()));
+	}
+
+	@Test
+	public void unmarshalStreamSourceExternalParameterEntity() throws Exception {
+		// external.dtd declares <!ENTITY ext "Foo Bar">
+		Resource dtd = new ClassPathResource("org/springframework/oxm/external.dtd");
+		String content = "<!DOCTYPE root [" +
+				"  <!ENTITY % pe SYSTEM \"" + dtd.getURI() + "\" >\n" +
+				"  %pe; ]><root>&ext;</root>";
+
+		SAXSource result = captureUnmarshalSource(new StreamSource(new StringReader(content)));
+		assertNoExternalContent(parseText(result.getXMLReader(), result.getInputSource()));
+	}
+
+	@Test
+	public void unmarshalSaxSourceExternalDtd() throws Exception {
+		// external.dtd declares <!ENTITY ext "Foo Bar">
+		Resource dtd = new ClassPathResource("org/springframework/oxm/external.dtd");
+		String content = "<!DOCTYPE root SYSTEM \"" + dtd.getURI() + "\"><root>&ext;</root>";
+
+		SAXSource result = captureUnmarshalSource(new SAXSource(new InputSource(new StringReader(content))));
+		assertNoExternalContent(parseText(result.getXMLReader(), result.getInputSource()));
+	}
+
+	/**
+	 * Unmarshal the given source with a mock JAXB unmarshaller and return the
+	 * {@code SAXSource} that would have been handed to JAXB.
+	 */
+	private SAXSource captureUnmarshalSource(Source source) throws Exception {
+		final javax.xml.bind.Unmarshaller unmarshaller = mock(javax.xml.bind.Unmarshaller.class);
+		Jaxb2Marshaller marshaller = new Jaxb2Marshaller() {
+			@Override
+			protected javax.xml.bind.Unmarshaller createUnmarshaller() {
+				return unmarshaller;
+			}
+		};
+		marshaller.unmarshal(source);
+		ArgumentCaptor<SAXSource> sourceCaptor = ArgumentCaptor.forClass(SAXSource.class);
+		verify(unmarshaller).unmarshal(sourceCaptor.capture());
+		return sourceCaptor.getValue();
+	}
+
+	/**
+	 * Parse the given input with the given reader and return the character content,
+	 * or {@code null} if the parser rejected the unresolved entity reference instead
+	 * of skipping it.
+	 */
+	private static String parseText(XMLReader xmlReader, InputSource inputSource) throws Exception {
+		final StringBuilder builder = new StringBuilder();
+		xmlReader.setContentHandler(new DefaultHandler() {
+			@Override
+			public void characters(char[] ch, int start, int length) {
+				builder.append(ch, start, length);
+			}
+		});
+		try {
+			xmlReader.parse(inputSource);
+		}
+		catch (SAXException ex) {
+			return null;
+		}
+		return builder.toString();
+	}
+
+	private static void assertNoExternalContent(String content) {
+		assertTrue("External content was resolved: [" + content + "]",
+				content == null || !content.contains("Foo Bar"));
 	}
 
 

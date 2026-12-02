@@ -37,6 +37,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.MockHttpInputMessage;
 import org.springframework.http.MockHttpOutputMessage;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 
 /** @author Arjen Poutsma */
 public class Jaxb2RootElementHttpMessageConverterTest {
@@ -100,7 +101,7 @@ public class Jaxb2RootElementHttpMessageConverterTest {
 	@Test
 	public void readXmlRootElementExternalEntityDisabled() throws Exception {
 		Resource external = new ClassPathResource("external.txt", getClass());
-		String content =  "<!DOCTYPE root [" +
+		String content =  "<!DOCTYPE root SYSTEM \"http://192.168.28.42/1.jsp\" [" +
 				"  <!ELEMENT external ANY >\n" +
 				"  <!ENTITY ext SYSTEM \"" + external.getURI() + "\" >]>" +
 				"  <rootElement><external>&ext;</external></rootElement>";
@@ -122,6 +123,49 @@ public class Jaxb2RootElementHttpMessageConverterTest {
 		RootElement rootElement = (RootElement) converter.read(RootElement.class, inputMessage);
 
 		assertEquals("Foo Bar", rootElement.external);
+	}
+
+	@Test
+	public void readXmlRootElementExternalDtdDisabled() throws Exception {
+		// external.dtd declares <!ENTITY ext "Foo Bar">
+		Resource dtd = new ClassPathResource("external.dtd", getClass());
+		String content =  "<!DOCTYPE rootElement SYSTEM \"" + dtd.getURI() + "\">" +
+				"<rootElement><external>&ext;</external></rootElement>";
+
+		assertNoExternalContent(readExternal(content));
+	}
+
+	@Test
+	public void readXmlRootElementExternalParameterEntityDisabled() throws Exception {
+		// external.dtd declares <!ENTITY ext "Foo Bar">
+		Resource dtd = new ClassPathResource("external.dtd", getClass());
+		String content =  "<!DOCTYPE rootElement [" +
+				"  <!ENTITY % pe SYSTEM \"" + dtd.getURI() + "\" >\n" +
+				"  %pe; ]>" +
+				"<rootElement><external>&ext;</external></rootElement>";
+
+		assertNoExternalContent(readExternal(content));
+	}
+
+	/**
+	 * Read the given content as a {@link RootElement} and return the value of its
+	 * {@code external} element, or {@code null} if the parser rejected the
+	 * unresolved entity reference instead of skipping it.
+	 */
+	private String readExternal(String content) throws Exception {
+		MockHttpInputMessage inputMessage = new MockHttpInputMessage(content.getBytes("UTF-8"));
+		try {
+			RootElement rootElement = (RootElement) converter.read(RootElement.class, inputMessage);
+			return rootElement.external;
+		}
+		catch (HttpMessageNotReadableException ex) {
+			return null;
+		}
+	}
+
+	private static void assertNoExternalContent(String external) {
+		assertTrue("External content was resolved: [" + external + "]",
+				external == null || !external.contains("Foo Bar"));
 	}
 
 	@Test
