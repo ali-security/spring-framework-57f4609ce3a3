@@ -361,4 +361,41 @@ public class UriComponentsBuilderTests {
 		assertThat(components.getFragment(), is(nullValue()));
 		assertThat(components.toString(), equalTo("/example"));
 	}
+
+	@Test
+	public void fromUriStringDoesNotTreatQueryAtSignAsUserInfo() {
+		UriComponents components = UriComponentsBuilder.fromUriString("http://evil.example?@trusted.example/path").build();
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getUserInfo(), is(nullValue()));
+	}
+
+	@Test
+	public void fromUriStringDoesNotTreatFragmentAtSignAsUserInfo() {
+		UriComponents components = UriComponentsBuilder.fromUriString("http://evil.example#@trusted.example/path").build();
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getUserInfo(), is(nullValue()));
+	}
+
+	@Test
+	public void fromHttpUrlDoesNotTreatQueryAtSignAsUserInfo() {
+		UriComponents components = UriComponentsBuilder.fromHttpUrl("http://evil.example?@trusted.example/path").build();
+		assertThat(components.getHost(), equalTo("evil.example"));
+		assertThat(components.getUserInfo(), is(nullValue()));
+	}
+
+	@Test
+	public void fromUriStringWithUserInfo() {
+		UriComponents components = UriComponentsBuilder.fromUriString("http://user:pwd@example.com:8080/path?q=1").build();
+		assertThat(components.getUserInfo(), equalTo("user:pwd"));
+		assertThat(components.getHost(), equalTo("example.com"));
+		assertThat(components.getPort(), equalTo(8080));
+		assertThat(components.getPath(), equalTo("/path"));
+	}
+
+	@Test
+	public void fromHttpUrlWithUserInfo() {
+		UriComponents components = UriComponentsBuilder.fromHttpUrl("http://user:pwd@example.com/path").build();
+		assertThat(components.getUserInfo(), equalTo("user:pwd"));
+		assertThat(components.getHost(), equalTo("example.com"));
+	}
 }
